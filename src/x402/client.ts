@@ -22,7 +22,7 @@ export class X402PaymentHandler {
     };
 
     for (const part of parts) {
-      const [key, val] = part.split("=").map((v) => v.trim().replace(/^"|"$/g, ""));
+      const [key, val] = this.parseHeaderPair(part);
       if (key === "payee") result.payee = val;
       if (key === "amount") result.amount = BigInt(val);
       if (key === "token") result.tokenAddress = val;
@@ -31,6 +31,14 @@ export class X402PaymentHandler {
     }
 
     return result as X402PaymentRequirement;
+  }
+
+  /**
+   * Splits a single `key=value` header pair and strips surrounding quotes.
+   */
+  private parseHeaderPair(part: string): [string, string] {
+    const [key, val] = part.split("=").map((v) => v.trim().replace(/^"|"$/g, ""));
+    return [key, val];
   }
 
   /**
