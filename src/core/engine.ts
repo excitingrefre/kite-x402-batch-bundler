@@ -21,6 +21,14 @@ export class X402BatchBundler {
   }
 
   public processOperation(payload: Record<string, unknown>, receipt?: X402Receipt): ExecutionRecord {
+    if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new TypeError("[X402BatchBundler] processOperation requires a non-null plain object payload");
+    }
+
+    if (receipt !== undefined && (receipt === null || typeof receipt !== "object")) {
+      throw new TypeError("[X402BatchBundler] processOperation received an invalid receipt");
+    }
+
     const id = `op_${crypto.randomBytes(8).toString("hex")}`;
     const payloadStr = JSON.stringify(payload);
     const digest = crypto.createHash("sha256").update(payloadStr).digest("hex");
