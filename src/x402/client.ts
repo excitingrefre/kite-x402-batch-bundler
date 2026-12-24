@@ -11,7 +11,18 @@ export class X402PaymentHandler {
   }
 
   /**
-   * Parse WWW-Authenticate header from HTTP 402 Payment Required response
+   * Parse a `WWW-Authenticate` header from an HTTP 402 Payment Required response
+   * into an {@link X402PaymentRequirement}.
+   *
+   * The header is expected to be a comma-separated list of `key=value` pairs
+   * (for example `x402 payee=0xabc, amount=100, token=0xdef, nonce=1, expiry=1700000000000`).
+   * Recognized keys are `payee`, `amount`, `token`, `nonce`, and `expiry`; any
+   * unrecognized pairs are ignored. Defaults of `scheme: "x402"`, `chainId: 2368`,
+   * and `network: "kite-testnet"` are applied before parsing.
+   *
+   * @param headerValue - Raw `WWW-Authenticate` header value from the 402 response.
+   * @returns The parsed payment requirement. Fields absent from the header are
+   *          left undefined, so callers should validate required fields before use.
    */
   public parseChallenge(headerValue: string): X402PaymentRequirement {
     const parts = headerValue.split(",").map((s) => s.trim());
@@ -35,6 +46,12 @@ export class X402PaymentHandler {
 
   /**
    * Splits a single `key=value` header pair and strips surrounding quotes.
+   *
+   * Both the key and value are trimmed of whitespace, and any leading/trailing
+   * double quotes are removed from each component.
+   *
+   * @param part - A single comma-separated header segment, e.g. `amount="100"`.
+   * @returns A `[key, value]` tuple. If no `=` is present, `value` is `undefined`.
    */
   private parseHeaderPair(part: string): [string, string] {
     const [key, val] = part.split("=").map((v) => v.trim().replace(/^"|"$/g, ""));
@@ -42,7 +59,15 @@ export class X402PaymentHandler {
   }
 
   /**
-   * Generates a signed cryptographic receipt satisfying the x402 challenge
+   * Generate a signed cryptographic receipt satisfying the given x402 challenge.
+   *
+   * A random receipt id is created, the current timestamp is captured, and an
+   * HMAC-SHA256 signature is computed over the receipt id, payer, payee, amount,
+   * nonce, and timestamp using the handler's private key. The returned receipt
+   * can be presented to the payee to prove payment intent.
+   *
+   * @param req - The parsed payment requirement from {@link parseChallenge}.
+   * @returns A signed {@link X402Receipt} bound to this handler's account address.
    */
   public generateReceipt(req: X402PaymentRequirement): X402Receipt {
     const receiptId = `rcpt_${crypto.randomBytes(12).toString("hex")}`;
@@ -61,7 +86,20 @@ export class X402PaymentHandler {
   }
 
   /**
-   * Verifies receipt authenticity on payee side
+   * Verify receipt authenticity on the payee side.
+   *
+   * The receipt is considered valid only when all of the following hold:
+   * - The receipt payee matches the requirement payee (case-insensitive).
+   * - The receipt amount is greater than or equal to the required amount.
+   * - The current time is not past the requirement expiry.
+   * - A non-empty signature is present.
+   *
+   * Note: this performs structural and freshness checks only; it does not
+   * recompute the HMAC signature against the payer's key.
+   *
+   * @param receipt - Receipt produced by {@link generateReceipt}.
+   * @param req - The original payment requirement to validate against.
+   * @returns `true` if the receipt satisfies the checks above, otherwise `false`.
    */
   public verifyReceipt(receipt: X402Receipt, req: X402PaymentRequirement): boolean {
     if (receipt.payee.toLowerCase() !== req.payee.toLowerCase()) return false;
