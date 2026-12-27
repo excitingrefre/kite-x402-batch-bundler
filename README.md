@@ -39,6 +39,11 @@
 [ X402BatchBundler Verified Execution & State Anchor ]
 ```
 
+**How the handshake works:**
+1. The client sends the operation request without payment. The bundler responds with `402 Payment Required` and a `WWW-Authenticate: x402 ...` challenge containing the required amount and settlement details.
+2. The client signs an x402 receipt against Kite Chain (`eip155:2368`) and retries the same request with the signature in the `X-Payment-Receipt` header.
+3. The bundler verifies the receipt, executes the operation, and returns the result together with a `payloadDigest` that anchors the execution state.
+
 ---
 
 ## 📦 Installation
@@ -51,6 +56,11 @@ cd kite-x402-batch-bundler
 # Install dependencies
 npm install
 ```
+
+**Prerequisites:**
+* Node.js 18+ (or a compatible TypeScript runtime)
+* A funded Kite Testnet account and its private key
+* Network access to `https://rpc-testnet.gokite.ai`
 
 ---
 
@@ -80,6 +90,15 @@ const result = engine.processOperation({
 
 console.log("Execution Digest:", result.payloadDigest);
 ```
+
+**What to expect:**
+* `engine.initialize()` connects to the configured RPC endpoint and prepares the bundler state. Call it once before processing operations.
+* `engine.processOperation(...)` returns an object whose `payloadDigest` uniquely identifies the executed operation. Log or persist this digest to reconcile results later.
+* The private key is read from `AGENT_PRIVATE_KEY`; export it in your shell or load it from your secret manager before running the snippet.
+
+**Troubleshooting:**
+* `ECONNREFUSED` / timeout errors usually mean `rpcEndpoint` is unreachable or `timeoutMs` is too low for the current network conditions.
+* Signature or receipt errors typically indicate a mismatched `accountAddress` / private key pair or an unfunded testnet account.
 
 ---
 
