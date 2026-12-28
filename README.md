@@ -44,6 +44,19 @@
 2. The client signs an x402 receipt against Kite Chain (`eip155:2368`) and retries the same request with the signature in the `X-Payment-Receipt` header.
 3. The bundler verifies the receipt, executes the operation, and returns the result together with a `payloadDigest` that anchors the execution state.
 
+### Handshake at a glance
+
+| Step | Request | Response | Client responsibility |
+| ---- | ------- | -------- | --------------------- |
+| 1 | `POST /operation` (no payment header) | `402 Payment Required` + `WWW-Authenticate: x402 ...` | Parse the challenge and read the required amount / settlement details. |
+| 2 | — | — | Sign an x402 receipt for the challenge against `eip155:2368`. |
+| 3 | Retry the **same** request with `X-Payment-Receipt: <signature>` | `200 OK` + `{ payloadDigest, ... }` | Persist `payloadDigest` to reconcile the result later. |
+
+**Notes for integrators:**
+* The retry in step 3 must reuse the exact request body from step 1; the receipt is bound to that payload.
+* `payloadDigest` is deterministic for a given operation and receipt, so it can be used as an idempotency key when storing results.
+* A `402` response is expected on the first attempt and is **not** an error — only treat it as a failure if the challenge cannot be parsed or the receipt is rejected on retry.
+
 ---
 
 ## 📦 Installation
@@ -99,6 +112,8 @@ console.log("Execution Digest:", result.payloadDigest);
 **Troubleshooting:**
 * `ECONNREFUSED` / timeout errors usually mean `rpcEndpoint` is unreachable or `timeoutMs` is too low for the current network conditions.
 * Signature or receipt errors typically indicate a mismatched `accountAddress` / private key pair or an unfunded testnet account.
+* `402` responses on the first attempt are normal; if a retry with `X-Payment-Receipt` still returns `402`, the receipt was likely signed for a different payload or challenge.
+* If `payloadDigest` changes between identical calls, confirm the request body is byte-for-byte identical and that the same receipt is being reused.
 
 ---
 
