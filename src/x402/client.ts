@@ -20,6 +20,10 @@ export class X402PaymentHandler {
    * unrecognized pairs are ignored. Defaults of `scheme: "x402"`, `chainId: 2368`,
    * and `network: "kite-testnet"` are applied before parsing.
    *
+   * Malformed segments (empty segments, pairs without `=`, or pairs with an
+   * empty value) are skipped rather than coerced, so a trailing comma or a
+   * stray token never produces `undefined`/`NaN` fields.
+   *
    * @param headerValue - Raw `WWW-Authenticate` header value from the 402 response.
    * @returns The parsed payment requirement. Fields absent from the header are
    *          left undefined, so callers should validate required fields before use.
@@ -33,7 +37,11 @@ export class X402PaymentHandler {
     };
 
     for (const part of parts) {
+      if (!part) continue;
+
       const [key, val] = this.parseHeaderPair(part);
+      if (!key || val === undefined || val === "") continue;
+
       if (key === "payee") result.payee = val;
       if (key === "amount") result.amount = BigInt(val);
       if (key === "token") result.tokenAddress = val;
