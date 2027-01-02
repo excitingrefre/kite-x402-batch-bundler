@@ -22,7 +22,8 @@ export class X402PaymentHandler {
    *
    * Malformed segments (empty segments, pairs without `=`, or pairs with an
    * empty value) are skipped rather than coerced, so a trailing comma or a
-   * stray token never produces `undefined`/`NaN` fields.
+   * stray token never produces `undefined`/`NaN` fields. Non-numeric `amount`
+   * or `expiry` values are likewise skipped.
    *
    * @param headerValue - Raw `WWW-Authenticate` header value from the 402 response.
    * @returns The parsed payment requirement. Fields absent from the header are
@@ -43,10 +44,19 @@ export class X402PaymentHandler {
       if (!key || val === undefined || val === "") continue;
 
       if (key === "payee") result.payee = val;
-      if (key === "amount") result.amount = BigInt(val);
+      if (key === "amount") {
+        try {
+          result.amount = BigInt(val);
+        } catch {
+          // skip malformed numeric amount
+        }
+      }
       if (key === "token") result.tokenAddress = val;
       if (key === "nonce") result.nonce = val;
-      if (key === "expiry") result.expiry = parseInt(val, 10);
+      if (key === "expiry") {
+        const expiry = parseInt(val, 10);
+        if (!Number.isNaN(expiry)) result.expiry = expiry;
+      }
     }
 
     return result as X402PaymentRequirement;
